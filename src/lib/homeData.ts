@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { normalizeImages } from "@/lib/imageUrl";
 import { ArtworkImage } from "@/types/Artwork";
+import { getPortraitUrl } from "@/lib/portrait.server";
 
 export type HomeArtwork = {
   id: string;
@@ -15,6 +16,7 @@ export type HomeArtwork = {
 export type HomeData = {
   heroImage: string | null;
   homepageContent: string | null;
+  portrait: string;
   featuredArtworks: HomeArtwork[];
 };
 
@@ -40,7 +42,7 @@ function toAbsoluteUrl(value: unknown): string | null {
  * trips before the hero image's URL was even known to the browser.
  */
 export async function getHomeData(): Promise<HomeData> {
-  const [heroSetting, contentSetting, artworks] = await Promise.all([
+  const [heroSetting, contentSetting, artworks, portrait] = await Promise.all([
     db.siteSettings.findUnique({ where: { key: "heroImage" } }),
     db.siteSettings.findUnique({ where: { key: "homepageContent" } }),
     db.artwork.findMany({
@@ -48,6 +50,7 @@ export async function getHomeData(): Promise<HomeData> {
       orderBy: { createdAt: "desc" },
       take: 3,
     }),
+    getPortraitUrl(),
   ]);
 
   const content = contentSetting?.value as { content?: string } | null;
@@ -55,6 +58,7 @@ export async function getHomeData(): Promise<HomeData> {
   return {
     heroImage: toAbsoluteUrl(heroSetting?.value),
     homepageContent: content?.content ?? null,
+    portrait,
     featuredArtworks: artworks.map((artwork) => ({
       id: artwork.id,
       title: artwork.title,

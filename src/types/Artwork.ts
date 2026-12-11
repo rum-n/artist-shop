@@ -26,6 +26,8 @@ export interface Artwork {
   inStock: boolean;
   featured: boolean;
   seriesId?: string | null;
+  /** Included by the artwork endpoints so the series can be named. */
+  series?: { id: string; name: string; slug: string } | null;
   createdAt: Date;
 }
 

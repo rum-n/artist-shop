@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import stripe from '@/lib/stripe';
-import { SHIPPING_COUNTRIES } from '@/lib/shipping';
+import { isShippingZone, ZONE_COUNTRIES, ShippingZone } from '@/lib/shipping';
+import { getShippingRates } from '@/lib/shipping.server';
 import { getShopStatus } from '@/lib/shopStatus.server';
 
 /**
@@ -30,9 +31,45 @@ function checkoutDescription(
     : description;
 }
 
+/** Text shown on Stripe's hosted page, in the language the buyer browses in. */
+const CHECKOUT_TEXT = {
+  en: {
+    courierOffice: 'Courier office (optional)',
+    shipping: {
+      bg: 'Shipping within Bulgaria',
+      europe: 'Shipping to Europe',
+      americas: 'Shipping to the Americas',
+      world: 'International shipping',
+    },
+  },
+  bg: {
+    courierOffice: 'Офис на куриер (по желание)',
+    shipping: {
+      bg: 'Доставка в България',
+      europe: 'Доставка до Европа',
+      americas: 'Доставка до Америка',
+      world: 'Международна доставка',
+    },
+  },
+} satisfies Record<
+  string,
+  { courierOffice: string; shipping: Record<ShippingZone, string> }
+>;
+
 export async function POST(request: Request) {
   try {
-    const { artworkId, locale } = await request.json();
+    const body = await request.json();
+    const artworkId = body.artworkId;
+    const locale: 'en' | 'bg' = body.locale === 'bg' ? 'bg' : 'en';
+    const text = CHECKOUT_TEXT[locale];
+
+    const shippingZone: unknown = body.shippingZone;
+    if (!isShippingZone(shippingZone)) {
+      return NextResponse.json(
+        { message: 'Choose where the artwork should be shipped' },
+        { status: 400 }
+      );
+    }
 
     // Enforced server-side: the buy buttons are hidden when the shop is
     // closed, but a cached page or a direct request must not get through.
@@ -63,6 +100,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ message: 'Artwork is not available for purchase' }, { status: 400 });
     }
 
+    const rate = (await getShippingRates())[shippingZone];
+    if (!rate.enabled) {
+      return NextResponse.json(
+        { message: 'Shipping to this destination is not available' },
+        { status: 400 }
+      );
+    }
+
     // Create Stripe checkout session - omit images entirely for now
     const session = await stripe.checkout.sessions.create({
       payment_method_types: ['card'],
@@ -72,10 +117,7 @@ export async function POST(request: Request) {
             currency: 'eur',
             product_data: {
               name: artwork.title,
-              description: checkoutDescription(
-                artwork,
-                typeof locale === 'string' ? locale : 'en'
-              ),
+              description: checkoutDescription(artwork, locale),
               // Omitting images to avoid URL issues
             },
             unit_amount: Math.round(artwork.price * 100),
@@ -84,6 +126,8 @@ export async function POST(request: Request) {
         },
       ],
       mode: 'payment',
+      // Stripe's own page follows the site language rather than the browser's.
+      locale,
 
       /*
        * Without these, Stripe Checkout asks only for an email and a card — which
@@ -91,9 +135,23 @@ export async function POST(request: Request) {
        * original painting needs all of them.
        */
       billing_address_collection: 'required',
+      // Only addresses inside the zone that was priced are accepted, so a
+      // buyer cannot pay the Bulgarian rate and enter an address abroad.
       shipping_address_collection: {
-        allowed_countries: SHIPPING_COUNTRIES,
+        allowed_countries: ZONE_COUNTRIES[shippingZone],
       },
+      shipping_options: [
+        {
+          shipping_rate_data: {
+            type: 'fixed_amount',
+            display_name: text.shipping[shippingZone],
+            fixed_amount: {
+              amount: Math.round(rate.price * 100),
+              currency: 'eur',
+            },
+          },
+        },
+      ],
       phone_number_collection: {
         enabled: true,
       },
@@ -102,16 +160,18 @@ export async function POST(request: Request) {
       custom_fields: [
         {
           key: 'courier_office',
-          label: { type: 'custom', custom: 'Courier office (optional)' },
+          label: { type: 'custom', custom: text.courierOffice },
           type: 'text',
           optional: true,
         },
       ],
 
-      success_url: `${baseUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${baseUrl}/artwork/${artwork.slug}`,
+      // Locale-prefixed, so the buyer comes back to the language they left.
+      success_url: `${baseUrl}/${locale}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${baseUrl}/${locale}/artwork/${artwork.slug}`,
       metadata: {
         artworkId: artwork.id,
+        shippingZone,
       },
     });
 

@@ -5,7 +5,7 @@
 export const SITE = {
   email: "vboyadzhieva@outlook.com",
   substack: "https://violettaboya.substack.com",
-  /** Her portrait, used on the about page and the homepage welcome band. */
+  /** Fallback portrait, until one is uploaded in the admin settings. */
   portrait: "/villy1.webp",
 };
 

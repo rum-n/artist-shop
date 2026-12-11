@@ -123,6 +123,7 @@ export async function GET(request: NextRequest) {
     const artworks = await db.artwork.findMany({
       where: Object.keys(where).length > 0 ? where : undefined,
       orderBy: { createdAt: "desc" },
+      include: { series: { select: { id: true, name: true, slug: true } } },
     });
 
     // Process artworks to ensure image URLs are absolute

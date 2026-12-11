@@ -6,7 +6,6 @@ import ArtworkThumb from "@/components/ArtworkThumb";
 import { getHomeData } from "@/lib/homeData";
 import { formatPrice } from "@/lib/price";
 import { cloudinarySrcSet, optimizedImageUrl } from "@/lib/cloudinary";
-import { SITE } from "@/lib/site";
 
 export default async function Home({
   params,
@@ -18,7 +17,8 @@ export default async function Home({
 
   // Fetched on the server, so the hero's URL is in the HTML the browser first
   // receives and its download starts immediately.
-  const { heroImage, homepageContent, featuredArtworks } = await getHomeData();
+  const { heroImage, homepageContent, portrait, featuredArtworks } =
+    await getHomeData();
 
   return (
     <>
@@ -53,7 +53,7 @@ export default async function Home({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-10 lg:gap-16 items-center">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={SITE.portrait}
+                src={optimizedImageUrl(portrait, 1200)}
                 alt=""
                 loading="lazy"
                 decoding="async"

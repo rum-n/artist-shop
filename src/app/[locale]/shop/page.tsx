@@ -210,23 +210,30 @@ export default function Shop() {
                         </Link>
                         <div className="pt-4">
                           <h3 className="mb-1">{artwork.title}</h3>
+                          {artwork.series && (
+                            <p className="text-menu text-ink/60 mb-1">
+                              {artwork.series.name}
+                            </p>
+                          )}
                           <p className="text-ink/60">
                             {artwork.medium}, {artwork.year}
                           </p>
                           <p className="mt-2">
                             {formatPrice(artwork.price, locale)}
                           </p>
-                          <div className="mt-4 flex flex-col sm:flex-row gap-2 w-full">
+                          {/* The buy button carries its own destination picker,
+                              so the two sit stacked rather than side by side. */}
+                          <div className="mt-4 flex flex-col gap-2 w-full">
+                            <BuyButton
+                              artworkId={artwork.id}
+                              inStock={artwork.inStock}
+                            />
                             <Link
                               href={`/artwork/${artwork.slug}`}
                               className="text-center border border-ink text-ink px-4 py-2 hover:bg-ink hover:text-white transition-colors flex justify-center items-center"
                             >
                               {t("seeMore")}
                             </Link>
-                            <BuyButton
-                              artworkId={artwork.id}
-                              inStock={artwork.inStock}
-                            />
                           </div>
                         </div>
                       </div>

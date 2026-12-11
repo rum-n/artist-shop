@@ -14,6 +14,13 @@ import {
   parseInstagramPosts,
 } from '@/lib/instagram';
 import ImageUploader from '@/components/ImageUploader';
+import {
+  DEFAULT_SHIPPING_RATES,
+  parseShippingRates,
+  SHIPPING_ZONES,
+  ShippingRates,
+  ShippingZone,
+} from '@/lib/shipping';
 import Image from 'next/image';
 
 const ClientMDXEditor = dynamic(() => import('@/components/ClientMDXEditor'), {
@@ -21,6 +28,13 @@ const ClientMDXEditor = dynamic(() => import('@/components/ClientMDXEditor'), {
 });
 
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+
+const ZONE_LABELS: Record<ShippingZone, string> = {
+  bg: 'Bulgaria',
+  europe: 'Europe',
+  americas: 'North & South America',
+  world: 'Rest of the world',
+};
 
 export default function SiteSettings() {
   const { status } = useSession();
@@ -34,7 +48,10 @@ export default function SiteSettings() {
 
   const [heroImage, setHeroImage] = useState<File | null>(null);
   const [currentHeroImage, setCurrentHeroImage] = useState<string | null>(null);
-  const [aboutMeContent, setAboutMeContent] = useState('');
+  const [aboutMeContent, setAboutMeContent] = useState({ en: '', bg: '' });
+  const [portraitImage, setPortraitImage] = useState<File | null>(null);
+  const [currentPortrait, setCurrentPortrait] = useState<string | null>(null);
+  const [shippingRates, setShippingRates] = useState<ShippingRates>(DEFAULT_SHIPPING_RATES);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
@@ -51,14 +68,23 @@ export default function SiteSettings() {
    */
   useEffect(() => {
     const load = async () => {
-      const [heroResult, aboutResult, homepageResult, shopResult, instagramResult] =
-        await Promise.allSettled([
-          fetch('/api/settings/hero-image').then((r) => r.json()),
-          fetch('/api/settings/about-me').then((r) => r.json()),
-          fetch('/api/settings/homepage-content').then((r) => r.json()),
-          fetch('/api/settings/shop-status').then((r) => r.json()),
-          fetch('/api/settings/instagram').then((r) => r.json()),
-        ]);
+      const [
+        heroResult,
+        aboutResult,
+        homepageResult,
+        shopResult,
+        instagramResult,
+        portraitResult,
+        shippingResult,
+      ] = await Promise.allSettled([
+        fetch('/api/settings/hero-image').then((r) => r.json()),
+        fetch('/api/settings/about-me').then((r) => r.json()),
+        fetch('/api/settings/homepage-content').then((r) => r.json()),
+        fetch('/api/settings/shop-status').then((r) => r.json()),
+        fetch('/api/settings/instagram').then((r) => r.json()),
+        fetch('/api/settings/portrait').then((r) => r.json()),
+        fetch('/api/settings/shipping').then((r) => r.json()),
+      ]);
 
       if (heroResult.status === 'fulfilled') {
         setCurrentHeroImage(heroResult.value.imageUrl ?? null);
@@ -67,7 +93,10 @@ export default function SiteSettings() {
       }
 
       if (aboutResult.status === 'fulfilled') {
-        setAboutMeContent(aboutResult.value.content || '');
+        setAboutMeContent({
+          en: aboutResult.value.content?.en || '',
+          bg: aboutResult.value.content?.bg || '',
+        });
       } else {
         console.error('Error fetching about me content:', aboutResult.reason);
       }
@@ -88,6 +117,18 @@ export default function SiteSettings() {
         setInstagramPosts(parseInstagramPosts(instagramResult.value.posts));
       } else {
         console.error('Error fetching photo strip:', instagramResult.reason);
+      }
+
+      if (portraitResult.status === 'fulfilled') {
+        setCurrentPortrait(portraitResult.value.imageUrl ?? null);
+      } else {
+        console.error('Error fetching portrait:', portraitResult.reason);
+      }
+
+      if (shippingResult.status === 'fulfilled') {
+        setShippingRates(parseShippingRates(shippingResult.value.rates));
+      } else {
+        console.error('Error fetching shipping rates:', shippingResult.reason);
       }
 
       // Only now is it safe to mount the editors.
@@ -160,6 +201,101 @@ export default function SiteSettings() {
         error instanceof Error
           ? error.message
           : 'Failed to update the shop status'
+      );
+      console.error(error);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleShippingSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSubmitting(true);
+    setError('');
+    setSuccessMessage('');
+
+    try {
+      const response = await fetch('/api/settings/shipping', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rates: shippingRates }),
+      });
+
+      if (!response.ok) {
+        throw new Error(
+          await getErrorMessage(response, 'Failed to update shipping prices')
+        );
+      }
+
+      const data = await response.json();
+      setShippingRates(parseShippingRates(data.rates));
+      setSuccessMessage('Shipping prices updated');
+    } catch (error) {
+      setError(
+        error instanceof Error ? error.message : 'Failed to update shipping prices'
+      );
+      console.error(error);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const updateShippingRate = (
+    zone: ShippingZone,
+    change: Partial<ShippingRates[ShippingZone]>
+  ) => {
+    setShippingRates((rates) => ({
+      ...rates,
+      [zone]: { ...rates[zone], ...change },
+    }));
+  };
+
+  const handlePortraitChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Same platform request-size limit as the hero image.
+    if (file.size > MAX_IMAGE_BYTES) {
+      setPortraitImage(null);
+      e.target.value = '';
+      setError('Image must be less than 4MB');
+      return;
+    }
+
+    setError('');
+    setPortraitImage(file);
+  };
+
+  const handlePortraitSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!portraitImage) return;
+
+    setIsSubmitting(true);
+    setError('');
+    setSuccessMessage('');
+
+    try {
+      const formData = new FormData();
+      formData.append('portrait', portraitImage);
+
+      const response = await fetch('/api/settings/portrait', {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (!response.ok) {
+        throw new Error(
+          await getErrorMessage(response, 'Failed to update the portrait')
+        );
+      }
+
+      const data = await response.json();
+      setCurrentPortrait(data.imageUrl);
+      setPortraitImage(null);
+      setSuccessMessage('Portrait updated');
+    } catch (error) {
+      setError(
+        error instanceof Error ? error.message : 'Failed to update the portrait'
       );
       console.error(error);
     } finally {
@@ -437,6 +573,58 @@ export default function SiteSettings() {
           </form>
         </div>
 
+        <div className="bg-white rounded-lg shadow-md p-6 border border-gray-200 mb-8">
+          <h2 className="text-xl mb-4">Shipping prices</h2>
+          <p className="text-sm text-gray-600 mb-4">
+            Buyers choose where the artwork goes before paying, and this price is
+            added at checkout. Set 0 for free shipping. Untick a destination to
+            stop selling there.
+          </p>
+
+          <form onSubmit={handleShippingSubmit}>
+            <div className="space-y-3 mb-4 max-w-md">
+              {SHIPPING_ZONES.map((zone) => (
+                <div key={zone} className="flex items-center gap-4">
+                  <label className="flex items-center gap-2 flex-1">
+                    <input
+                      type="checkbox"
+                      checked={shippingRates[zone].enabled}
+                      onChange={(e) =>
+                        updateShippingRate(zone, { enabled: e.target.checked })
+                      }
+                      className="h-4 w-4 border-gray-300 rounded"
+                    />
+                    <span>{ZONE_LABELS[zone]}</span>
+                  </label>
+                  <div className="flex items-center gap-1">
+                    <span className="text-gray-500">€</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={shippingRates[zone].price}
+                      disabled={!shippingRates[zone].enabled}
+                      onChange={(e) =>
+                        updateShippingRate(zone, {
+                          price: Math.max(0, Number(e.target.value) || 0),
+                        })
+                      }
+                      className="w-28 px-3 py-2 border border-gray-300 rounded-md disabled:bg-gray-100"
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="bg-primary-600 text-white px-4 py-2 rounded hover:bg-primary-700 disabled:bg-gray-400"
+            >
+              {isSubmitting ? 'Saving...' : 'Save shipping prices'}
+            </button>
+          </form>
+        </div>
+
         <div className="bg-white rounded-lg shadow-md p-6 border border-gray-200">
           <h2 className="text-xl mb-4">Homepage Content</h2>
 
@@ -502,24 +690,72 @@ export default function SiteSettings() {
           </form>
         </div>
 
+        <div className="bg-white rounded-lg shadow-md p-6 border border-gray-200 mb-8">
+          <h2 className="text-xl mb-4">Portrait</h2>
+          <p className="text-sm text-gray-600 mb-4">
+            Your photo on the About page and next to the homepage text.
+          </p>
+
+          {currentPortrait && (
+            <div className="mb-4">
+              <p className="text-sm text-gray-600 mb-2">Current portrait:</p>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={currentPortrait}
+                alt="Current portrait"
+                className="w-full max-w-xs h-auto rounded-md"
+              />
+            </div>
+          )}
+
+          <form onSubmit={handlePortraitSubmit}>
+            <div className="mb-4">
+              <label htmlFor="portraitImage" className="block text-gray-700 mb-2">
+                Upload a new portrait
+              </label>
+              <input
+                type="file"
+                id="portraitImage"
+                accept="image/*"
+                onChange={handlePortraitChange}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={!portraitImage || isSubmitting}
+              className="bg-primary-600 text-white px-4 py-2 rounded hover:bg-primary-700 disabled:bg-gray-400"
+            >
+              {isSubmitting ? 'Uploading...' : 'Update portrait'}
+            </button>
+          </form>
+        </div>
+
         <div className="bg-white rounded-lg shadow-md p-6 border border-gray-200">
           <h2 className="text-xl mb-4">About Me Content</h2>
 
           <form onSubmit={handleAboutMeSubmit}>
-            <div className="mb-4">
-              <div className="border border-gray-300 rounded-md overflow-hidden">
-                {editorLoaded ? (
-                  <ClientMDXEditor
-                    markdown={aboutMeContent}
-                    onChange={setAboutMeContent}
-                  />
-                ) : (
-                  <div className="flex justify-center items-center h-[400px] bg-gray-50">
-                    <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-primary-500"></div>
-                  </div>
-                )}
+            {(['en', 'bg'] as const).map((lang) => (
+              <div key={lang} className="mb-6">
+                <h3 className="text-lg mb-2">
+                  {lang === 'en' ? 'English' : 'Bulgarian'}
+                </h3>
+                <div className="border border-gray-300 rounded-md overflow-hidden">
+                  {editorLoaded ? (
+                    <ClientMDXEditor
+                      markdown={aboutMeContent[lang]}
+                      onChange={(value) =>
+                        setAboutMeContent((current) => ({ ...current, [lang]: value }))
+                      }
+                    />
+                  ) : (
+                    <div className="flex justify-center items-center h-[400px] bg-gray-50">
+                      <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-primary-500"></div>
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
+            ))}
             <button
               type="submit"
               disabled={isSubmitting}

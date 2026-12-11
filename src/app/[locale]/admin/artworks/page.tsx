@@ -15,6 +15,7 @@ export default function ManageArtworks() {
   const [isLoading, setIsLoading] = useState(true);
   const [editArtworkId, setEditArtworkId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState<string | null>(null);
+  const [isDuplicating, setIsDuplicating] = useState<string | null>(null);
 
   const router = useRouter();
   const { status } = useSession();
@@ -73,6 +74,32 @@ export default function ManageArtworks() {
     }
   };
 
+  // The copy opens straight in the editor, since the point of duplicating is
+  // to change its title, images and price into the new piece's.
+  const handleDuplicateArtwork = async (id: string) => {
+    setIsDuplicating(id);
+    try {
+      const response = await fetch(`/api/artwork/${id}/duplicate`, {
+        method: 'POST',
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || 'Failed to duplicate artwork');
+      }
+
+      const { artwork } = await response.json();
+      toast.success('Copy created — edit it below');
+      await fetchArtworks();
+      setEditArtworkId(artwork.id);
+    } catch (error) {
+      console.error('Error duplicating artwork:', error);
+      toast.error((error as Error).message || 'Failed to duplicate artwork');
+    } finally {
+      setIsDuplicating(null);
+    }
+  };
+
   if (status === 'loading') {
     return (
       <>
@@ -111,6 +138,9 @@ export default function ManageArtworks() {
                 <tr>
                   <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                     Artwork
+                  </th>
+                  <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Series
                   </th>
                   <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                     Price
@@ -161,6 +191,11 @@ export default function ManageArtworks() {
                         </div>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
+                        <div className="text-sm text-gray-900">
+                          {artwork.series?.name ?? <span className="text-gray-400">—</span>}
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
                         <div className="text-sm text-gray-900">€{artwork.price.toFixed(2)}</div>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
@@ -187,6 +222,13 @@ export default function ManageArtworks() {
                           Edit
                         </button>
                         <button
+                          onClick={() => handleDuplicateArtwork(artwork.id)}
+                          className="text-primary-600 hover:text-primary-900 mr-4"
+                          disabled={isDuplicating === artwork.id}
+                        >
+                          {isDuplicating === artwork.id ? 'Duplicating...' : 'Duplicate'}
+                        </button>
+                        <button
                           onClick={() => handleDeleteArtwork(artwork.id)}
                           className="text-red-600 hover:text-red-900"
                           disabled={isDeleting === artwork.id}
@@ -200,7 +242,7 @@ export default function ManageArtworks() {
 
                 {artworks.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="px-6 py-4 text-center text-sm text-gray-500">
+                    <td colSpan={6} className="px-6 py-4 text-center text-sm text-gray-500">
                       No artworks found. Add a new artwork to get started.
                     </td>
                   </tr>

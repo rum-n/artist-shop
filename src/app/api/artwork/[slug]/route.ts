@@ -19,14 +19,20 @@ export async function GET(
 
   try {
     // First try to find by slug
+    const include = {
+      series: { select: { id: true, name: true, slug: true } },
+    };
+
     let artwork = await db.artwork.findUnique({
       where: { slug },
+      include,
     });
 
     // If not found by slug, check if the provided value is an ID (MongoDB ObjectID)
     if (!artwork && /^[0-9a-fA-F]{24}$/.test(slug)) {
       artwork = await db.artwork.findUnique({
         where: { id: slug },
+        include,
       });
     }
 

@@ -3,6 +3,7 @@ export interface Order {
   orderNumber: string;
   createdAt: string;
   total: number;
+  shippingCost?: number | null;
   customer: {
     name: string;
     email: string;

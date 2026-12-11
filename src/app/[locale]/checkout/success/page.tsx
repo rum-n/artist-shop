@@ -4,13 +4,24 @@ import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useTranslations, useLocale } from 'next-intl';
 import { formatPrice } from '@/lib/price';
+import { displayOrderNumber } from '@/lib/orderNumber';
 
 type OrderSummary = {
-  orderNumber: string;
+  /** Null until the webhook has recorded the order and numbered it. */
+  orderNumber: string | null;
+  pending: boolean;
   total: number;
+  shippingCost: number;
   status: string;
   items: { title: string; price: number; quantity: number }[];
 };
+
+/*
+ * Stripe's webhook usually records the order within a second or two of the
+ * redirect here; poll briefly so the order number appears once it exists.
+ */
+const POLL_ATTEMPTS = 6;
+const POLL_INTERVAL_MS = 2000;
 
 function Spinner() {
   return (
@@ -30,41 +41,58 @@ function SuccessContent() {
   const locale = useLocale();
 
   useEffect(() => {
-    const fetchOrderDetails = async () => {
-      if (!sessionId) {
-        setLoading(false);
-        return;
-      }
+    if (!sessionId) {
+      setLoading(false);
+      return;
+    }
 
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const fetchOrderDetails = async (attempt: number) => {
       try {
         const response = await fetch(`/api/orders/session/${sessionId}`);
         if (!response.ok) {
           throw new Error('Order not found');
         }
         const data = await response.json();
+        if (cancelled) return;
         setOrder(data.order);
+
+        if (data.order?.pending && attempt < POLL_ATTEMPTS) {
+          timer = setTimeout(() => fetchOrderDetails(attempt + 1), POLL_INTERVAL_MS);
+        }
       } catch (error) {
         console.error('Error fetching order details:', error);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
-    fetchOrderDetails();
+    fetchOrderDetails(1);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [sessionId]);
 
   return (
     <div className="page-shell section text-center">
       <h1 className="text-subhead">{t('title')}</h1>
-      <p className="mb-8">{t('processed')}</p>
+      <p className="mb-8 max-w-xl mx-auto">{t('processed')}</p>
 
       {loading ? (
         <Spinner />
       ) : (
         order && (
           <div className="max-w-md mx-auto mb-8 text-left border border-line p-6">
-            <p className="text-menu text-ink/60 mb-1">{t('orderNumber')}</p>
-            <p className="mb-4 break-all">{order.orderNumber}</p>
+            {order.orderNumber && (
+              <>
+                <p className="text-menu text-ink/60 mb-1">{t('orderNumber')}</p>
+                <p className="mb-4 text-xl">{displayOrderNumber(order.orderNumber)}</p>
+              </>
+            )}
 
             {order.items.map((item, index) => (
               <div key={index} className="flex justify-between py-2 border-t border-line">
@@ -72,6 +100,15 @@ function SuccessContent() {
                 <span>{formatPrice(item.price, locale)}</span>
               </div>
             ))}
+
+            <div className="flex justify-between py-2 border-t border-line">
+              <span>{t('shipping')}</span>
+              <span>
+                {order.shippingCost > 0
+                  ? formatPrice(order.shippingCost, locale)
+                  : t('freeShipping')}
+              </span>
+            </div>
 
             <div className="flex justify-between py-2 border-t border-line">
               <span>{t('total')}</span>

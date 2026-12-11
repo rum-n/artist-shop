@@ -7,6 +7,8 @@ import OrderDetailsModal from '@/components/OrderDetailsModal';
 import { useSession } from 'next-auth/react';
 import { useEffect } from 'react';
 import { Order } from '@/types/Order';
+import { formatPrice } from '@/lib/price';
+import { displayOrderNumber } from '@/lib/orderNumber';
 
 export default function AdminOrders() {
   const { status } = useSession();
@@ -78,7 +80,7 @@ export default function AdminOrders() {
                 {orders.map((order) => (
                   <tr key={order.id}>
                     <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="text-sm font-medium text-gray-900">{order.orderNumber}</div>
+                      <div className="text-sm font-medium text-gray-900">{displayOrderNumber(order.orderNumber)}</div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div className="text-sm text-gray-900">{order.customer.email}</div>
@@ -96,7 +98,7 @@ export default function AdminOrders() {
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div className="text-sm font-medium text-gray-900">
-                        ${order.total.toFixed(2)}
+                        {formatPrice(order.total)}
                       </div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">

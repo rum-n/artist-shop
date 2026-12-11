@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import Image from 'next/image';
 import { formatPrice } from "@/lib/price";
+import { displayOrderNumber } from "@/lib/orderNumber";
 
 interface OrderDetailsModalProps {
   orderId: string | null;
@@ -26,6 +27,8 @@ interface Order {
   id: string;
   orderNumber: string;
   total: number;
+  shippingCost: number | null;
+  shippingZone: string | null;
   createdAt: string;
   customer: {
     name: string | null;
@@ -113,8 +116,15 @@ export default function OrderDetailsModal({ orderId, onClose }: OrderDetailsModa
                 <div>
                   <h3 className="text-lg mb-3">Order Information</h3>
                   <div className="space-y-2">
-                    <p><span className="font-medium">Order Number:</span> {order.orderNumber}</p>
+                    <p><span className="font-medium">Order Number:</span> {displayOrderNumber(order.orderNumber)}</p>
                     <p><span className="font-medium">Date:</span> {new Date(order.createdAt).toLocaleString()}</p>
+                    {order.shippingCost != null && (
+                      <p>
+                        <span className="font-medium">Shipping:</span>{' '}
+                        {formatPrice(order.shippingCost)}
+                        {order.shippingZone && ` (${order.shippingZone})`}
+                      </p>
+                    )}
                     <p><span className="font-medium">Total Amount:</span> {formatPrice(order.total)}</p>
                   </div>
                 </div>

@@ -2,6 +2,30 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { requireAdmin } from '@/lib/requireAdmin';
 
+type AboutContent = { en: string; bg: string };
+
+/**
+ * Stored as { content: { en, bg } }. Rows saved before the page was bilingual
+ * hold a single string — in `content` or as the bare value — which stands in
+ * for both languages until the artist saves each one separately.
+ */
+function parseAboutContent(value: unknown): AboutContent {
+  const content =
+    typeof value === 'string'
+      ? value
+      : (value as { content?: unknown } | null)?.content;
+
+  if (typeof content === 'string') {
+    return { en: content, bg: content };
+  }
+
+  const localized = (content ?? {}) as Partial<AboutContent>;
+  return {
+    en: typeof localized.en === 'string' ? localized.en : '',
+    bg: typeof localized.bg === 'string' ? localized.bg : '',
+  };
+}
+
 // GET endpoint to retrieve the current about me content
 export async function GET() {
   try {
@@ -9,16 +33,9 @@ export async function GET() {
       where: { key: 'aboutMe' },
     });
 
-    if (aboutMeSetting && aboutMeSetting.value) {
-      // Extract the content from the JSON value
-      const content = typeof aboutMeSetting.value === 'string'
-        ? aboutMeSetting.value
-        : (aboutMeSetting.value as { content: string }).content || '';
-
-      return NextResponse.json({ content });
-    } else {
-      return NextResponse.json({ content: '' });
-    }
+    return NextResponse.json({
+      content: parseAboutContent(aboutMeSetting?.value),
+    });
   } catch (error) {
     console.error('Error fetching about me content:', error);
     return NextResponse.json(
@@ -37,15 +54,24 @@ export async function POST(request: NextRequest) {
       return denied;
     }
 
-    // Parse request body
-    const { content } = await request.json();
+    const body = await request.json();
+    const raw = body.content as Partial<AboutContent> | undefined;
 
-    if (content === undefined) {
-      return NextResponse.json({ message: 'Content is required' }, { status: 400 });
+    if (
+      !raw ||
+      typeof raw !== 'object' ||
+      typeof raw.en !== 'string' ||
+      typeof raw.bg !== 'string'
+    ) {
+      return NextResponse.json(
+        { message: 'Content is required in both languages' },
+        { status: 400 }
+      );
     }
 
-    // Update or create the about me setting in the database
-    const aboutMeSetting = await db.siteSettings.upsert({
+    const content: AboutContent = { en: raw.en, bg: raw.bg };
+
+    await db.siteSettings.upsert({
       where: { key: 'aboutMe' },
       update: {
         value: { content },
@@ -57,13 +83,10 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    return NextResponse.json({
-      message: 'About me content updated successfully',
-      content: typeof aboutMeSetting.value === 'string'
-        ? aboutMeSetting.value
-        : (aboutMeSetting.value as { content: string }).content || ''
-    }, { status: 200 });
-
+    return NextResponse.json(
+      { message: 'About me content updated successfully', content },
+      { status: 200 }
+    );
   } catch (error) {
     console.error('Error updating about me content:', error);
     return NextResponse.json(

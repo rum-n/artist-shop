@@ -131,6 +131,12 @@ export default function ArtworkDetail() {
                     <span>{artwork.dimensions.width} × {artwork.dimensions.height} {artwork.dimensions.unit}</span>
                   </li>
                 )}
+                {artwork.series && (
+                  <li className="flex">
+                    <span className="w-32 text-ink/60">{t('series')}</span>
+                    <span>{artwork.series.name}</span>
+                  </li>
+                )}
                 <li className="flex">
                   <span className="w-32 text-ink/60">{t('medium')}</span>
                   <span>{artwork.medium}</span>

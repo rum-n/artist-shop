@@ -59,7 +59,8 @@
     "questionsText": "Write to me about this artwork, a commission, or shipping.",
     "contactButton": "Contact me",
     "notFound": "Artwork not found",
-    "loadFailed": "Failed to load the artwork details."
+    "loadFailed": "Failed to load the artwork details.",
+    "series": "Series"
   },
   "Navigation": {
     "about": "About me",
@@ -67,11 +68,27 @@
     "shop": "Shop",
     "contact": "Contact"
   },
-  "AboutPage": {},
+  "AboutPage": {
+    "portraitAlt": "Violetta Boyadzhieva",
+    "empty": "No content yet.",
+    "ctaTitle": "Explore the artworks",
+    "gallery": "Gallery",
+    "shop": "Shop"
+  },
   "BuyButton": {
     "text": "Buy now",
     "processing": "Processing...",
-    "soldOut": "Sold out"
+    "soldOut": "Sold out",
+    "shipTo": "Ship to",
+    "chooseDestination": "Choose a destination",
+    "free": "free",
+    "zones": {
+      "bg": "Bulgaria",
+      "europe": "Europe",
+      "americas": "North & South America",
+      "world": "Rest of the world"
+    },
+    "error": "Something went wrong. Please try again."
   },
   "Footer": {
     "newsletterTitle": "Join my newsletter",
@@ -98,8 +115,10 @@
   },
   "CheckoutPage": {
     "title": "Thank you for your purchase",
-    "processed": "Your payment went through and the artwork is reserved for you.",
-    "orderNumber": "Order reference",
+    "processed": "Your payment went through and your artwork will be sent to you in 3–4 business days. You will receive an email with the tracking number.",
+    "orderNumber": "Order number",
+    "shipping": "Shipping",
+    "freeShipping": "Free",
     "total": "Total",
     "emailed": "A receipt has been sent to your email address.",
     "continue": "Back to the gallery"
