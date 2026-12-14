@@ -79,8 +79,23 @@ export async function PUT(
     const body = await request.json();
     const artworkId = (await params).slug;
 
+    // A price of 0 is valid (works shown in the gallery but not priced), so
+    // numbers are checked for being numbers rather than for being truthy —
+    // the same rule the create route applies.
+    const price = Number(body.price);
+    const year = Number(body.year);
+
     // Validate required fields
-    if (!body.title || !body.slug || !body.price || !body.medium || !body.year) {
+    if (
+      !body.title ||
+      !body.slug ||
+      !body.medium ||
+      body.price === '' ||
+      body.price == null ||
+      !Number.isFinite(price) ||
+      price < 0 ||
+      !Number.isInteger(year)
+    ) {
       return NextResponse.json(
         { message: 'Missing required fields' },
         { status: 400 }
@@ -132,9 +147,9 @@ export async function PUT(
           typeof body.description === 'string'
             ? body.description
             : JSON.stringify(body.description),
-        price: body.price,
+        price,
         medium: body.medium,
-        year: body.year,
+        year,
         dimensions: body.dimensions,
         inStock: body.inStock,
         featured: body.featured,

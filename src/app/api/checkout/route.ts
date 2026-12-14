@@ -96,7 +96,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ message: 'Artwork not found' }, { status: 404 });
     }
 
-    if (!artwork.inStock) {
+    // A price of 0 means "not priced yet", not "free": without this a buyer
+    // could take the painting for the cost of shipping alone.
+    if (!artwork.inStock || !(artwork.price > 0)) {
       return NextResponse.json({ message: 'Artwork is not available for purchase' }, { status: 400 });
     }
 
